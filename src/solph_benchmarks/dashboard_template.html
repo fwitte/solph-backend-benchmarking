@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend Benchmark</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --border: #e2e2e2;
+  --accent: #257de0;
+  --pyomo: #257de0;
+  --linopy: #f47230;
+  --cvxpy: #00b894;
+  --ph-1: #257de0; --ph-2: #f47230; --ph-3: #00b894;
+  --ph-4: #f2a600; --ph-5: #ee7fac; --ph-6: #008a17;
+  --mid: #efefef;
+  --good: #0aac23;
+  --critical: #dc3c3d;
+  --good-ink: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --border: #2c2c2c; --accent: #338ced;
+    --pyomo: #338ced; --linopy: #e76624; --cvxpy: #00a888;
+    --ph-1: #338ced; --ph-2: #e76624; --ph-3: #00a888;
+    --ph-4: #d28e05; --ph-5: #e24d8b; --ph-6: #0aac23;
+    --mid: #383838; --good-ink: #0aac23;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --border: #2c2c2c; --accent: #338ced;
+  --pyomo: #338ced; --linopy: #e76624; --cvxpy: #00a888;
+  --ph-1: #338ced; --ph-2: #e76624; --ph-3: #00a888;
+  --ph-4: #d28e05; --ph-5: #e24d8b; --ph-6: #0aac23;
+  --mid: #383838; --good-ink: #0aac23;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wrap { max-width: 1320px; margin: 0 auto; padding: 24px 20px 64px; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline;
+  justify-content: space-between; margin-bottom: 8px; }
+h1 { font-size: 22px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+h2 { font-size: 16px; margin: 0 0 4px; font-weight: 620; }
+.sub { color: var(--ink-2); font-size: 13px; }
+.env { color: var(--ink-2); font-size: 12px; margin: 0 0 18px; }
+.controls { position: sticky; top: 0; z-index: 5; background: var(--page);
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  padding: 10px 0; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+.controls label { color: var(--ink-2); font-size: 12px; display: flex;
+  gap: 6px; align-items: center; }
+select, input[type=search], button {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+button { cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px; margin-bottom: 22px; }
+.tile { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px 16px; }
+.tile .v { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+.tile .k { color: var(--ink-2); font-size: 12px; }
+.card { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 16px; margin-bottom: 22px; }
+.card .hint { color: var(--ink-2); font-size: 12px; margin: 0 0 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px; }
+.mini { border: 1px solid var(--border); border-radius: 8px; padding: 10px 10px 4px; }
+.mini h3 { font-size: 13px; margin: 0; font-weight: 600; }
+.mini .p { font-size: 11px; color: var(--ink-2); }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--ink-2); font-size: 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px;
+  color: var(--ink-2); margin: 0 0 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 0; border-top: 2px solid; display: inline-block; }
+.box { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.row2 { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  margin-bottom: 10px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--border);
+  text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { color: var(--ink-2); font-weight: 600; cursor: pointer; position: sticky;
+  top: 0; background: var(--surface); user-select: none; }
+th.l, td.l { text-align: left; }
+tbody tr:hover td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+td.hm { text-align: center; font-weight: 600; min-width: 64px; }
+.ok { color: var(--good-ink); } .bad { color: var(--critical); font-weight: 650; }
+.muted { color: var(--ink-2); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 6px; vertical-align: 1px; }
+#tip { position: fixed; pointer-events: none; z-index: 20; display: none;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; max-width: 320px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.15); }
+#tip b { font-weight: 620; }
+#tip .r { display: flex; justify-content: space-between; gap: 14px; }
+.notes li { margin: 2px 0; color: var(--ink-2); font-size: 12.5px; }
+.notes code { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">oemof.solph backends</h1>
+    <div class="sub" id="gen"></div>
+  </header>
+  <p class="env" id="env"></p>
+
+  <div class="controls" role="toolbar" aria-label="Filters">
+    <label>Metric
+      <select id="metric">
+        <option value="total">total</option>
+        <option value="build">build</option>
+        <option value="handover_in">handover in</option>
+        <option value="solve">solve (HiGHS)</option>
+        <option value="handover_out">handover out</option>
+        <option value="results">results</option>
+        <option value="results_legacy">results (legacy)</option>
+        <option value="update">update (re-solve)</option>
+        <option value="mem_model_mb">model memory (MB)</option>
+        <option value="peak_rss_mb">process peak memory (MB)</option>
+      </select>
+    </label>
+    <label>Compare
+      <select id="pair"></select>
+    </label>
+    <label>Problem
+      <select id="problem"><option value="">all</option><option>LP</option><option>MILP</option></select>
+    </label>
+    <label>Y scale
+      <span class="seg"><button id="ylog" aria-pressed="true">log</button><button id="ylin" aria-pressed="false">linear</button></span>
+    </label>
+    <label>Theme
+      <span class="seg"><button data-t="">auto</button><button data-t="light">light</button><button data-t="dark">dark</button></span>
+    </label>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <h2>Scaling per case</h2>
+    <p class="hint">Selected metric over problem size (timesteps, regions or windows). Hover a point for all phases.</p>
+    <div class="legend" id="legend-scaling"></div>
+    <div class="grid" id="scaling"></div>
+  </section>
+
+  <section class="card">
+    <h2>Speed-up matrix</h2>
+    <p class="hint" id="speedup-hint"></p>
+    <div class="scroll" id="speedup"></div>
+  </section>
+
+  <section class="card">
+    <h2>Where the time goes</h2>
+    <div class="row2">
+      <label class="sub">Case <select id="pb-case"></select></label>
+      <label class="sub">Size <select id="pb-size"></select></label>
+    </div>
+    <div class="legend" id="legend-phases"></div>
+    <div id="phases"></div>
+  </section>
+
+  <section class="card" id="resolve-card">
+    <h2>Re-solve cases: time per step</h2>
+    <p class="hint">Every window / scenario; step 0 includes the first build of the in-place variants.</p>
+    <div class="row2">
+      <label class="sub">Case <select id="rs-case"></select></label>
+      <label class="sub">Size <select id="rs-size"></select></label>
+    </div>
+    <div class="legend" id="legend-steps"></div>
+    <div id="steps"></div>
+  </section>
+
+  <section class="card">
+    <h2>All runs</h2>
+    <div class="row2">
+      <input type="search" id="q" placeholder="filter, e.g. milp 1w cvxpy" aria-label="Filter rows" size="32">
+      <span class="sub" id="nrows"></span>
+    </div>
+    <div class="scroll" style="max-height:560px"><table id="tbl"></table></div>
+    <ul class="notes" id="notes"></ul>
+  </section>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const PHASES = ["prepare", "build", "update", "handover_in", "solve", "handover_out", "results"];
+const PH_COLOR = {build: "--ph-1", update: "--ph-5", handover_in: "--ph-2", solve: "--ph-3",
+                  handover_out: "--ph-4", results: "--ph-6", prepare: "--grid"};
+const LABEL = {total: "total", build: "build", handover_in: "handover in", solve: "solve",
+  handover_out: "handover out", results: "results", results_legacy: "results (legacy)",
+  update: "update", prepare: "prepare", peak_rss_mb: "process peak memory", mem_model_mb: "model memory"};
+const DASH = {single: "", rebuild: "", inplace: "5 4", inplace_patched: "1.5 3"};
+const VNAME = {single: "", rebuild: "rebuild", inplace: "in place", inplace_patched: "in place (Param patch)"};
+const BNAME = {pyomo: "Pyomo", linopy: "linopy", cvxpy: "cvxpy"};
+const BACKENDS = ["pyomo", "linopy", "cvxpy"].filter(b => DATA.rows.some(r => r.backend === b));
+// (reference, compared): ratio = time reference / time compared
+const PAIRS = [["pyomo", "linopy"], ["pyomo", "cvxpy"], ["linopy", "cvxpy"]]
+  .filter(([a, b]) => BACKENDS.includes(a) && BACKENDS.includes(b));
+const state = {metric: "total", problem: "", log: true, pair: PAIRS[0] || ["pyomo", "linopy"]};
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const rows = DATA.rows.filter(r => r.status === "ok");
+const failed = DATA.rows.filter(r => r.status !== "ok");
+const cases = [...new Set(DATA.rows.map(r => r.case))];
+
+function fmt(v, unit) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "–";
+  if (unit === "MB") return Math.round(v).toLocaleString() + " MB";
+  if (v >= 100) return v.toFixed(0) + " s";
+  if (v >= 10) return v.toFixed(1) + " s";
+  if (v >= 1) return v.toFixed(2) + " s";
+  if (v >= 0.01) return (v * 1000).toFixed(0) + " ms";
+  return (v * 1000).toFixed(1) + " ms";
+}
+const unitOf = (m) => (m === "peak_rss_mb" || m === "mem_model_mb") ? "MB" : "s";
+const sizeLabel = (r) => r.size;
+const series = (r) => r.backend + "|" + r.variant;
+const seriesName = (b, v) => b + (VNAME[v] ? " · " + VNAME[v] : "");
+const backendColor = (b) => css("--" + b);
+const MARKER = {pyomo: "circle", linopy: "square", cvxpy: "triangle"};
+const val = (r, m) => { const v = r[m]; return (v === null || v === undefined) ? null : v; };
+const filtered = () => rows.filter(r => !state.problem || r.problem === state.problem);
+
+// ---------- tooltip ----------
+const tip = $("tip");
+function showTip(e, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.style.display = "none";
+function rowTip(r) {
+  const parts = PHASES.concat(["results_legacy"]).filter(p => r[p] !== null && r[p] !== undefined && r[p] > 0)
+    .map(p => `<div class="r"><span>${LABEL[p]}</span><span>${fmt(r[p])}</span></div>`).join("");
+  return `<b>${r.case}</b> · ${r.size}<br><span class="dot" style="background:${backendColor(r.backend)}"></span>${seriesName(r.backend, r.variant)}
+    <hr style="border:0;border-top:1px solid var(--border);margin:6px 0">${parts}
+    <div class="r"><b>total</b><b>${fmt(r.total)}</b></div>
+    <div class="r"><span>variables / constraints</span><span>${(r.n_cols||0).toLocaleString()} / ${(r.n_rows||0).toLocaleString()}</span></div>
+    <div class="r"><span>model memory</span><span>${fmt(r.mem_model_mb, "MB")}</span></div>
+    <div class="r"><span>process peak memory</span><span>${fmt(r.peak_rss_mb, "MB")}</span></div>`;
+}
+
+// ---------- svg helpers ----------
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function ticksLog(min, max) {
+  const out = [];
+  for (let e = Math.floor(Math.log10(min)); e <= Math.ceil(Math.log10(max)); e++)
+    for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= min * 0.999 && v <= max * 1.001) out.push(v); }
+  return out.length >= 2 ? out : [min, max];
+}
+function ticksLin(min, max, n = 4) {
+  const step0 = (max - min) / n, mag = 10 ** Math.floor(Math.log10(step0 || 1));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= step0) || step0;
+  const out = []; for (let v = Math.ceil(min / step) * step; v <= max + 1e-12; v += step) out.push(+v.toPrecision(6));
+  return out;
+}
+const tickText = (v, unit) => unit === "MB" ? (v >= 1000 ? (v/1000) + "k" : String(v))
+  : (v >= 1 ? v + "s" : (v * 1000 >= 1 ? +(v * 1000).toPrecision(3) + "ms" : +(v*1000).toPrecision(2) + "ms"));
+
+function lineChart(container, groups, opts) {
+  // groups: [{key, name, color, dash, marker, points:[{x, y, label, row}]}]
+  const W = 320, H = opts.h || 190, m = {l: 44, r: 10, t: 8, b: 26};
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": opts.aria || "chart"}, container);
+  const pts = groups.flatMap(g => g.points).filter(p => p.y !== null && p.y > 0);
+  if (!pts.length) { el("text", {x: W/2, y: H/2, "text-anchor": "middle"}, svg).textContent = "no data"; return; }
+  const xs = [...new Set(pts.map(p => p.x))].sort((a, b) => a - b);
+  const xlog = opts.xlog !== false && xs.length > 1 && xs[xs.length-1] / xs[0] > 8;
+  const xf = (x) => xlog ? Math.log10(x) : x;
+  const x0 = xf(xs[0]), x1 = xf(xs[xs.length - 1]);
+  const X = (x) => m.l + (x1 === x0 ? 0.5 : (xf(x) - x0) / (x1 - x0)) * (W - m.l - m.r);
+  let ymin = Math.min(...pts.map(p => p.y)), ymax = Math.max(...pts.map(p => p.y));
+  const ylog = opts.ylog && ymax / ymin > 1.5;
+  if (!ylog) { ymin = 0; ymax *= 1.08; } else { ymin /= 1.4; ymax *= 1.4; }
+  const yf = (y) => ylog ? Math.log10(y) : y;
+  const Y = (y) => H - m.b - (yf(y) - yf(ymin)) / (yf(ymax) - yf(ymin)) * (H - m.t - m.b);
+  const yt = ylog ? ticksLog(ymin, ymax) : ticksLin(ymin, ymax);
+  const thin = yt.length > 6 ? yt.filter((_, i) => i % 2 === 0) : yt;
+  for (const t of thin) {
+    el("line", {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: css("--grid"), "stroke-width": 1}, svg);
+    el("text", {x: m.l - 6, y: Y(t) + 3, "text-anchor": "end"}, svg).textContent = tickText(t, opts.unit);
+  }
+  el("line", {x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css("--ink-2"), "stroke-width": 1, opacity: .5}, svg);
+  const labelOf = {}; groups.forEach(g => g.points.forEach(p => labelOf[p.x] = p.label));
+  xs.forEach(x => el("text", {x: X(x), y: H - m.b + 14, "text-anchor": "middle"}, svg).textContent = labelOf[x]);
+  for (const g of groups) {
+    const gp = g.points.filter(p => p.y !== null && p.y > 0).sort((a, b) => a.x - b.x);
+    if (gp.length > 1) el("path", {d: gp.map((p, i) => (i ? "L" : "M") + X(p.x) + " " + Y(p.y)).join(" "),
+      fill: "none", stroke: g.color, "stroke-width": 2, "stroke-dasharray": g.dash || "",
+      "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+    for (const p of gp) {
+      const attrs = {fill: g.color, stroke: css("--surface"), "stroke-width": 2};
+      const cx = X(p.x), cy = Y(p.y);
+      const mk = g.marker === "square"
+        ? el("rect", {...attrs, x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, rx: 1.5}, svg)
+        : g.marker === "triangle"
+        ? el("path", {...attrs, "stroke-linejoin": "round", d: `M${cx} ${cy - 5.5}L${cx + 5.5} ${cy + 4.5}L${cx - 5.5} ${cy + 4.5}Z`}, svg)
+        : el("circle", {...attrs, cx, cy, r: 4.5}, svg);
+      const hit = el("circle", {cx: X(p.x), cy: Y(p.y), r: 11, fill: "transparent"}, svg);
+      hit.style.cursor = "default";
+      hit.addEventListener("mousemove", e => showTip(e, opts.tip(p, g)));
+      hit.addEventListener("mouseleave", hideTip);
+    }
+  }
+}
+
+function legend(container, items) {
+  container.innerHTML = items.map(i => i.box
+    ? `<span><i class="box" style="background:${i.color}"></i>${i.name}</span>`
+    : `<span><svg width="26" height="10" style="width:26px"><line x1="1" x2="25" y1="5" y2="5" stroke="${i.color}" stroke-width="2" stroke-dasharray="${i.dash||""}"/>${i.marker === "square"
+        ? `<rect x="9" y="1" width="8" height="8" rx="1.5" fill="${i.color}"/>`
+        : i.marker === "triangle" ? `<path d="M13 0.5L17.5 9L8.5 9Z" fill="${i.color}"/>`
+        : `<circle cx="13" cy="5" r="4" fill="${i.color}"/>`}</svg>${i.name}</span>`).join("");
+}
+const seriesStyle = (b, v) => ({color: backendColor(b), dash: DASH[v] || "", marker: MARKER[b] || "circle"});
+
+// ---------- tiles ----------
+function renderTiles() {
+  const rs = filtered();
+  const okObj = rs.filter(r => r.objective_ok === true || r.objective_ok === "True").length;
+  const pairs = speedPairs(rs, "total").map(p => p.ratio).filter(x => x);
+  const build = speedPairs(rs, "build").map(p => p.ratio).filter(x => x);
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+  const geo = (a) => a.length ? Math.exp(a.reduce((s, x) => s + Math.log(x), 0) / a.length) : null;
+  const t = [
+    {k: "runs (ok / failed)", v: `${rs.length} / ${failed.length}`},
+    {k: "objectives agree", v: `${okObj} / ${rs.length}`, cls: okObj === rs.length ? "ok" : "bad"},
+    {k: `total speed-up ${BNAME[state.pair[1]]} vs. ${BNAME[state.pair[0]]} (geo. mean)`, v: geo(pairs) ? geo(pairs).toFixed(2) + "×" : "–"},
+    {k: `build speed-up ${BNAME[state.pair[1]]} vs. ${BNAME[state.pair[0]]} (median)`, v: med(build) ? med(build).toFixed(2) + "×" : "–"},
+    {k: "largest total speed-up", v: pairs.length ? Math.max(...pairs).toFixed(1) + "×" : "–"},
+  ];
+  $("tiles").innerHTML = t.map(x => `<div class="tile"><div class="k">${x.k}</div><div class="v ${x.cls||""}">${x.v}</div></div>`).join("");
+}
+
+// ---------- scaling ----------
+function renderScaling() {
+  const m = state.metric, rs = filtered();
+  const box = $("scaling"); box.innerHTML = "";
+  const seen = new Map();
+  for (const c of cases) {
+    const cr = rs.filter(r => r.case === c);
+    if (!cr.length) continue;
+    const div = document.createElement("div"); div.className = "mini";
+    div.innerHTML = `<h3>${c}</h3><div class="p">${cr[0].problem}</div>`;
+    box.appendChild(div);
+    const groups = [];
+    for (const key of [...new Set(cr.map(series))]) {
+      const [b, v] = key.split("|");
+      const st = seriesStyle(b, v); seen.set(key, {...st, name: seriesName(b, v)});
+      groups.push({key, name: seriesName(b, v), ...st,
+        points: cr.filter(r => series(r) === key).map(r => ({x: r.size_value, y: val(r, m), label: sizeLabel(r), row: r}))});
+    }
+    lineChart(div, groups, {ylog: state.log, unit: unitOf(m), aria: `${c}: ${LABEL[m]} over size`,
+      tip: (p) => rowTip(p.row)});
+  }
+  legend($("legend-scaling"), [...seen.values()]);
+}
+
+// ---------- speed-up ----------
+function speedPairs(rs, m) {
+  const out = [], idx = {};
+  for (const r of rs) idx[[r.case, r.size, r.variant, r.backend].join("|")] = r;
+  for (const r of rs) {
+    const [ref, cmp] = state.pair;
+    if (r.backend !== ref) continue;
+    const l = idx[[r.case, r.size, r.variant, cmp].join("|")];
+    if (!l) continue;
+    const a = val(r, m), b = val(l, m);
+    out.push({case: r.case, size: r.size, size_value: r.size_value, variant: r.variant,
+      ratio: (a > 0 && b > 0) ? a / b : null, ref: a, cmp: b});
+  }
+  return out;
+}
+function mix(c1, c2, t) {
+  const p = (c) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = p(c1), b = p(c2);
+  return "#" + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, "0")).join("");
+}
+function lum(hex) { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+function renderSpeedup() {
+  const m = state.metric, pairs = speedPairs(filtered(), m);
+  const keys = [...new Set(pairs.map(p => p.case + "|" + p.variant))];
+  const ncol = Math.max(0, ...keys.map(k => pairs.filter(p => p.case + "|" + p.variant === k).length));
+  const [ref, cmp] = state.pair;
+  const mid = css("--mid"), pos = css("--" + cmp), neg = css("--" + ref);
+  $("speedup-hint").textContent = `Time ${BNAME[ref]} / time ${BNAME[cmp]} for the selected metric, same case, size and variant. ` +
+    `${BNAME[cmp]} color: ${BNAME[cmp]} faster, ${BNAME[ref]} color: ${BNAME[ref]} faster, gray: equal.`;
+  let html = `<table><thead><tr><th class="l">case</th><th class="l">variant</th>${Array.from({length: ncol}, (_, i) =>
+    `<th style="text-align:center">${i === 0 ? "smallest" : i === ncol - 1 ? "largest" : ""}</th>`).join("")}</tr></thead><tbody>`;
+  for (const k of keys) {
+    const [c, v] = k.split("|");
+    html += `<tr><td class="l">${c}</td><td class="l muted">${VNAME[v] || "–"}</td>`;
+    const own = pairs.filter(q => q.case === c && q.variant === v).sort((a, b) => a.size_value - b.size_value);
+    for (let i = 0; i < ncol; i++) {
+      const p = own[i], s = p ? p.size : "";
+      if (!p || !p.ratio) { html += `<td class="hm muted">${p ? s + " –" : ""}</td>`; continue; }
+      const t = Math.min(Math.abs(Math.log10(p.ratio)) / 1.5, 1);
+      const bg = mix(mid, p.ratio >= 1 ? pos : neg, 0.15 + 0.85 * t);
+      const ink = lum(bg) > 0.5 ? "#0b0b0b" : "#ffffff";
+      html += `<td class="hm" style="background:${bg};color:${ink}" data-tip="${encodeURIComponent(
+        `<b>${c}</b> · ${s} ${VNAME[v] ? "· " + VNAME[v] : ""}<br>${LABEL[m]}: ${BNAME[ref]} ${fmt(p.ref, unitOf(m))}, ${BNAME[cmp]} ${fmt(p.cmp, unitOf(m))}<br><b>${p.ratio.toFixed(2)}×</b> ${p.ratio >= 1 ? BNAME[cmp] + " faster" : BNAME[ref] + " faster"}`)}"><span style="font-weight:400;font-size:11px;opacity:.85">${s}</span><br>${p.ratio >= 10 ? p.ratio.toFixed(0) : p.ratio.toFixed(2)}×</td>`;
+    }
+    html += "</tr>";
+  }
+  $("speedup").innerHTML = html + "</tbody></table>";
+  $("speedup").querySelectorAll("td[data-tip]").forEach(td => {
+    td.addEventListener("mousemove", e => showTip(e, decodeURIComponent(td.dataset.tip)));
+    td.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// ---------- phases ----------
+function fillSelect(sel, values, keep) {
+  const cur = sel.value; sel.innerHTML = values.map(v => `<option>${v}</option>`).join("");
+  if (keep && values.includes(cur)) sel.value = cur;
+}
+function renderPhaseControls() {
+  const rs = filtered();
+  fillSelect($("pb-case"), [...new Set(rs.map(r => r.case))], true);
+  updatePbSize();
+}
+function updatePbSize() {
+  const rs = filtered().filter(r => r.case === $("pb-case").value).sort((a, b) => a.size_value - b.size_value);
+  const sizes = [...new Set(rs.map(r => r.size))];
+  const before = $("pb-size").value;
+  fillSelect($("pb-size"), sizes, true);
+  if (!sizes.includes(before)) $("pb-size").value = sizes[sizes.length - 1] || "";
+  renderPhases();
+}
+function renderPhases() {
+  const rs = filtered().filter(r => r.case === $("pb-case").value && r.size === $("pb-size").value);
+  const used = PHASES.filter(p => p !== "prepare" || rs.some(r => r.variant !== "single"))
+    .filter(p => rs.some(r => (r[p] || 0) > 0));
+  legend($("legend-phases"), used.map(p => ({name: LABEL[p], color: css(PH_COLOR[p]), box: true})));
+  const box = $("phases"); box.innerHTML = "";
+  if (!rs.length) return;
+  const W = 900, rowH = 30, m = {l: 210, r: 70, t: 4, b: 24};
+  const H = m.t + m.b + rs.length * rowH;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "phase breakdown"}, box);
+  const tot = (r) => used.reduce((s, p) => s + (r[p] || 0), 0);
+  const max = Math.max(...rs.map(tot)) * 1.02;
+  const X = (v) => m.l + v / max * (W - m.l - m.r);
+  for (const t of ticksLin(0, max, 5)) {
+    el("line", {x1: X(t), x2: X(t), y1: m.t, y2: H - m.b, stroke: css("--grid")}, svg);
+    el("text", {x: X(t), y: H - m.b + 14, "text-anchor": "middle"}, svg).textContent = tickText(t, "s");
+  }
+  rs.forEach((r, i) => {
+    const y = m.t + i * rowH + 6, h = rowH - 12;
+    const lab = el("text", {x: m.l - 10, y: y + h / 2 + 4, "text-anchor": "end"}, svg);
+    lab.textContent = seriesName(r.backend, r.variant);
+    lab.style.fill = css("--ink"); lab.style.fontSize = "12px";
+    let x = 0;
+    used.forEach((p, j) => {
+      const v = r[p] || 0; if (v <= 0) return;
+      const w = Math.max(X(x + v) - X(x) - 2, 0.5);
+      const seg = el("rect", {x: X(x) + (j ? 1 : 0), y, width: w, height: h, rx: 3, fill: css(PH_COLOR[p])}, svg);
+      seg.addEventListener("mousemove", e => showTip(e, `<b>${LABEL[p]}</b>: ${fmt(v)} (${(100 * v / tot(r)).toFixed(0)} %)<br>${seriesName(r.backend, r.variant)}`));
+      seg.addEventListener("mouseleave", hideTip);
+      x += v;
+    });
+    const t = el("text", {x: X(x) + 6, y: y + h / 2 + 4}, svg);
+    t.textContent = fmt(tot(r)); t.style.fill = css("--ink"); t.style.fontSize = "12px";
+  });
+}
+
+// ---------- resolve steps ----------
+function renderStepControls() {
+  const rc = [...new Set(rows.filter(r => r.variant !== "single").map(r => r.case))];
+  $("resolve-card").hidden = !rc.length;
+  if (!rc.length) return;
+  fillSelect($("rs-case"), rc, true);
+  updateRsSize();
+}
+function updateRsSize() {
+  const rs = rows.filter(r => r.case === $("rs-case").value).sort((a, b) => a.size_value - b.size_value);
+  const sizes = [...new Set(rs.map(r => r.size))];
+  const before = $("rs-size").value;
+  fillSelect($("rs-size"), sizes, true);
+  if (!sizes.includes(before)) $("rs-size").value = sizes[sizes.length - 1] || "";
+  renderSteps();
+}
+function renderSteps() {
+  const c = $("rs-case").value, s = $("rs-size").value;
+  const box = $("steps"); box.innerHTML = "";
+  const groups = [];
+  for (const r of rows.filter(r => r.case === c && r.size === s)) {
+    const st = DATA.steps[[c, s, r.backend, r.variant].join("|")];
+    if (!st) continue;
+    groups.push({name: seriesName(r.backend, r.variant), ...seriesStyle(r.backend, r.variant),
+      points: st.map(x => ({x: x.step + 1, label: String(x.step), step: x,
+        y: PHASES.reduce((a, p) => a + (x[p] || 0), 0)}))});
+  }
+  legend($("legend-steps"), groups);
+  const wrap = document.createElement("div"); wrap.style.maxWidth = "900px"; box.appendChild(wrap);
+  lineChart(wrap, groups, {ylog: state.log, unit: "s", xlog: false, h: 170, aria: "time per step",
+    tip: (p, g) => `<b>${g.name}</b> · step ${p.step.step}<br>` + PHASES.filter(k => (p.step[k] || 0) > 0)
+      .map(k => `<div class="r"><span>${LABEL[k]}</span><span>${fmt(p.step[k])}</span></div>`).join("")
+      + `<div class="r"><b>step total</b><b>${fmt(p.y)}</b></div><div class="r"><span>objective</span><span>${p.step.objective.toLocaleString(undefined, {maximumFractionDigits: 0})}</span></div>`});
+}
+
+// ---------- table ----------
+const COLS = [["case", "l"], ["size", "l"], ["backend", "l"], ["variant", "l"], ["build"], ["update"],
+  ["handover_in"], ["solve"], ["handover_out"], ["results"], ["total"], ["results_legacy"],
+  ["n_cols"], ["n_rows"], ["n_nz"], ["n_int"], ["mem_model_mb"], ["peak_rss_mb"], ["objective"], ["objective_rel_diff"], ["objective_ok", "l"]];
+let sortKey = null, sortDir = 1;
+function cell(r, k) {
+  const v = r[k];
+  if (v === null || v === undefined || v === "") return "<span class=muted>–</span>";
+  if (["build", "update", "handover_in", "solve", "handover_out", "results", "total", "results_legacy"].includes(k)) return fmt(v);
+  if (k === "peak_rss_mb" || k === "mem_model_mb") return fmt(v, "MB");
+  if (k === "objective") return v.toLocaleString(undefined, {maximumFractionDigits: 2});
+  if (k === "objective_rel_diff") return v.toExponential(1);
+  if (k === "objective_ok") return (v === true || v === "True") ? "<span class=ok>✓ agrees</span>" : "<span class=bad>✕ differs</span>";
+  if (k === "backend") return `<span class="dot" style="background:${backendColor(v)}"></span>${v}`;
+  if (k === "variant") return VNAME[v] || "–";
+  if (typeof v === "number") return v.toLocaleString();
+  return v;
+}
+function renderTable() {
+  const q = $("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+  let rs = DATA.rows.filter(r => !state.problem || r.problem === state.problem)
+    .filter(r => q.every(t => [r.case, r.size, r.backend, r.variant, r.problem, r.status].join(" ").toLowerCase().includes(t)));
+  if (sortKey) rs = [...rs].sort((a, b) => {
+    const x = a[sortKey], y = b[sortKey];
+    if (x === y) return 0; if (x === null || x === undefined) return 1; if (y === null || y === undefined) return -1;
+    return (x > y ? 1 : -1) * sortDir;
+  });
+  $("nrows").textContent = `${rs.length} rows · click a header to sort`;
+  $("tbl").innerHTML = `<thead><tr>${COLS.map(([k, c]) => `<th class="${c||""}" data-k="${k}">${LABEL[k] || k.replace(/_/g, " ")}${sortKey === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>`
+    + rs.map(r => r.status !== "ok"
+      ? `<tr><td class="l">${r.case}</td><td class="l">${r.size}</td><td class="l">${cell(r, "backend")}</td><td class="l">${cell(r, "variant")}</td><td class="l bad" colspan="${COLS.length - 4}">failed: ${r.error || ""}</td></tr>`
+      : `<tr>${COLS.map(([k, c]) => `<td class="${c||""}">${cell(r, k)}</td>`).join("")}</tr>`).join("") + "</tbody>";
+  $("tbl").querySelectorAll("th").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; renderTable();
+  }));
+  const notes = DATA.rows.filter(r => r.notes || r.errors).map(r =>
+    `<li><code>${r.case} ${r.size} ${r.backend} ${VNAME[r.variant] || ""}</code> ${r.notes ? "– " + r.notes : ""} ${r.errors ? "– " + r.errors : ""}</li>`);
+  $("notes").innerHTML = notes.join("");
+}
+
+// ---------- wiring ----------
+function renderAll() {
+  renderTiles(); renderScaling(); renderSpeedup(); renderPhaseControls(); renderStepControls(); renderTable();
+}
+$("title").textContent = "oemof.solph backends: " + BACKENDS.map(b => BNAME[b]).join(" vs. ");
+$("pair").innerHTML = PAIRS.map(([a, b], i) => `<option value="${i}">${BNAME[b]} vs. ${BNAME[a]}</option>`).join("");
+$("pair").addEventListener("change", e => { state.pair = PAIRS[+e.target.value]; renderTiles(); renderSpeedup(); });
+$("gen").textContent = `${DATA.generated} · ${DATA.folder}`;
+$("env").textContent = DATA.env.join(" · ");
+$("metric").addEventListener("change", e => { state.metric = e.target.value; renderTiles(); renderScaling(); renderSpeedup(); });
+$("problem").addEventListener("change", e => { state.problem = e.target.value; renderAll(); });
+$("ylog").addEventListener("click", () => { state.log = true; $("ylog").setAttribute("aria-pressed", "true"); $("ylin").setAttribute("aria-pressed", "false"); renderScaling(); renderSteps(); });
+$("ylin").addEventListener("click", () => { state.log = false; $("ylin").setAttribute("aria-pressed", "true"); $("ylog").setAttribute("aria-pressed", "false"); renderScaling(); renderSteps(); });
+$("pb-case").addEventListener("change", updatePbSize);
+$("pb-size").addEventListener("change", renderPhases);
+$("rs-case").addEventListener("change", updateRsSize);
+$("rs-size").addEventListener("change", renderSteps);
+$("q").addEventListener("input", renderTable);
+document.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.t) document.documentElement.dataset.theme = b.dataset.t; else delete document.documentElement.dataset.theme;
+  document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderAll();
+}));
+document.querySelector('[data-t=""]').setAttribute("aria-pressed", "true");
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderAll);
+renderAll();
+</script>
+</body>
+</html>
